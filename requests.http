@@ -1,0 +1,77 @@
+### 1. Szerver ellenőrzése
+GET http://127.0.0.1:3001/health
+
+### 2. Összes felhasználó
+GET http://127.0.0.1:3001/users
+
+### 3. Új felhasználó létrehozása
+POST http://127.0.0.1:3001/users
+Content-Type: application/json
+
+{
+  "name": "Gábor"
+}
+
+### 4. Dóra lekérése
+GET http://127.0.0.1:3001/users/4
+
+### 5. Hibás felhasználó tesztelése
+POST http://127.0.0.1:3001/users
+Content-Type: application/json
+
+{
+  "name": ""
+}
+
+### Anna adatai módosítás előtt
+GET http://127.0.0.1:3001/users/1
+
+### Anna deaktiválása
+PATCH http://127.0.0.1:3001/users/1/deactivate
+
+### Anna adatai módosítás után
+GET http://127.0.0.1:3001/users/1
+
+### Nem létező felhasználó deaktiválása
+PATCH http://127.0.0.1:3001/users/99/deactivate
+
+
+### Béla lekérése
+GET http://127.0.0.1:3001/users/2
+
+### Béla törlése
+DELETE http://127.0.0.1:3001/users/2
+
+### Béla ismételt lekérése
+GET http://127.0.0.1:3001/users/2
+
+### Béla ismételt törlése
+DELETE http://127.0.0.1:3001/users/2
+
+### Megmaradt felhasználók
+GET http://127.0.0.1:3001/users
+
+### Nem létező felhasználó törlése
+DELETE http://127.0.0.1:3001/users/99
+
+### 1. Dóra létrehozása – elvárt ID: 4
+POST http://127.0.0.1:3001/users
+Content-Type: application/json
+
+{
+  "name": "Dóra"
+}
+
+### 2. Dóra törlése – elvárt státusz: 204
+DELETE http://127.0.0.1:3001/users/4
+
+### 3. Gábor létrehozása – elvárt ID: 5
+POST http://127.0.0.1:3001/users
+Content-Type: application/json
+
+{
+  "name": "Gábor"
+}
+
+### 4. Felhasználók lekérése
+GET http://127.0.0.1:3001/users
