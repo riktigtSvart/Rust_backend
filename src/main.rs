@@ -103,16 +103,10 @@ async fn list_db_users(
         "SELECT id, name, active FROM users ORDER BY id"
     )
         .fetch_all(&state.db)
-        .await;
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    match result {
-        Ok(users) => Ok(Json(users)),
-        Err(errors) => {
-            eprintln!("SQLite hiba: {}", errors);
-            Err(StatusCode::INTERNAL_SERVER_ERROR)
-        }
-    }
-
+    Ok(Json(result))
 }
 
 async fn get_user(
@@ -125,6 +119,27 @@ async fn get_user(
         .users
         .get(&id)
         .cloned()
+        .map(Json)
+        .ok_or(StatusCode::NOT_FOUND)
+}
+
+async fn get_db_user(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<DbUser>, StatusCode> {
+    let result = sqlx::query_as::<_, DbUser>(
+        "SELECT id, name, active FROM users WHERE id = ?"
+    )
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|error| {
+            eprintln!("Database Error: {:?}", error);
+            StatusCode::INTERNAL_SERVER_ERROR
+                 }
+        )?;
+
+    result
         .map(Json)
         .ok_or(StatusCode::NOT_FOUND)
 }
@@ -152,6 +167,32 @@ async fn create_user(
 
     store.users.insert(next_id, user.clone());
     Ok((StatusCode::CREATED, Json(user)))
+}
+
+async fn create_db_user(
+    State(state): State<AppState>,
+    Json(payload): Json<NewUser>,
+) -> Result<StatusCode, StatusCode> {
+    let name = payload.name.trim();
+    if name.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let result = sqlx::query(
+        "INSERT INTO users (name) VALUES (?)"
+    )
+        .bind(name)
+        .execute(&state.db)
+        .await
+        .map_err(|error| {
+            eprintln!("Database Error: {:?}", error);
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+
+    println!("Érintett sorok: {}", result.rows_affected());
+    println!("Új felhasználó ID: {}", result.last_insert_rowid());
+
+    Ok(StatusCode::CREATED)
 }
 
 async fn deactivate_user(
@@ -217,7 +258,7 @@ async fn main() {
 
     println!("Dóra elmentve az adatbázisba");
 */
-
+/*
     let users: Vec<DbUser> = sqlx::query_as(
         "SELECT id, name, active
      FROM users
@@ -230,7 +271,7 @@ async fn main() {
     for user in &users {
         println!("{:#?}", user);
     }
-
+*/
     let store = UserStore {
         users: users_to_map(sample_users()),
         next_id: 4,
@@ -245,8 +286,9 @@ async fn main() {
         .route("/health", get(health))
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", get(get_user).delete(delete_user))
+        .route("/db/users/{id}", get(get_db_user))
         .route("/users/{id}/deactivate", patch(deactivate_user))
-        .route("/db/users", get(list_db_users))
+        .route("/db/users", get(list_db_users).post(create_db_user))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(
