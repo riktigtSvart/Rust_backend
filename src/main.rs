@@ -6,6 +6,7 @@ use axum::{
     routing::{get, patch},
 };
 use serde::{Deserialize, Serialize};
+use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -22,9 +23,17 @@ struct NewUser {
     name: String,
 }
 
+#[derive(Debug, Serialize, sqlx::FromRow)]
+struct DbUser{
+    id: i64,
+    name: String,
+    active: bool,
+}
+
 #[derive(Clone)]
 struct AppState {
     store: Arc<RwLock<UserStore>>,
+    db: SqlitePool,
 }
 
 struct UserStore {
@@ -85,6 +94,25 @@ async fn list_users(
             .collect();
     result.sort_by_key(|user| user.id);
     Json(result)
+}
+
+async fn list_db_users(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<DbUser>>, StatusCode> {
+    let result = sqlx::query_as::<_, DbUser>(
+        "SELECT id, name, active FROM users ORDER BY id"
+    )
+        .fetch_all(&state.db)
+        .await;
+
+    match result {
+        Ok(users) => Ok(Json(users)),
+        Err(errors) => {
+            eprintln!("SQLite hiba: {}", errors);
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+
 }
 
 async fn get_user(
@@ -156,6 +184,52 @@ async fn delete_user(
 
 #[tokio::main]
 async fn main() {
+    let options = SqliteConnectOptions::new()
+        .filename("users.db")
+        .create_if_missing(true);
+
+    let pool = SqlitePool::connect_with(options)
+        .await
+        .expect("Failed to connect to the database");
+
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1
+        );
+        "#
+    )
+        .execute(&pool)
+        .await
+        .expect("Failed to create users table");
+
+    println!("SQLite users table ready!");
+
+ /*   let name = "Dóra";
+
+    sqlx::query("INSERT INTO users(name) VALUES (?)")
+        .bind(name)
+        .execute(&pool)
+        .await
+        .expect("Failed to create new user");
+
+    println!("Dóra elmentve az adatbázisba");
+*/
+
+    let users: Vec<DbUser> = sqlx::query_as(
+        "SELECT id, name, active
+     FROM users
+     ORDER BY id"
+    )
+        .fetch_all(&pool)
+        .await
+        .expect("Failed to fetch users from db");
+
+    for user in &users {
+        println!("{:#?}", user);
+    }
 
     let store = UserStore {
         users: users_to_map(sample_users()),
@@ -164,6 +238,7 @@ async fn main() {
 
     let state = AppState {
         store: Arc::new(RwLock::new(store)),
+        db: pool.clone(),
     };
 
     let app = Router::new()
@@ -171,6 +246,7 @@ async fn main() {
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", get(get_user).delete(delete_user))
         .route("/users/{id}/deactivate", patch(deactivate_user))
+        .route("/db/users", get(list_db_users))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(
