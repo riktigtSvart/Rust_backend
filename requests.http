@@ -90,8 +90,37 @@ POST http://127.0.0.1:3001/db/users
 Content-Type: application/json
 
 {
-  "name": "Ferenc"
+  "name": "Gábor"
 }
 
 ### Adatbázisban tárolt felhasználók
+GET http://127.0.0.1:3001/db/users
+
+
+### Gábor deaktiválása
+PATCH http://127.0.0.1:3001/db/users/5/deactivate
+
+### Ellenőrzés az adatbázisban
+GET http://127.0.0.1:3001/db/users/5
+
+### Nem létező felhasználó
+PATCH http://127.0.0.1:3001/db/users/999/deactivate
+
+### Gábor deaktiválása és a módosított rekord visszakérése
+PATCH http://127.0.0.1:3001/db/users/5/deactivate
+
+### Nem létező felhasználó
+PATCH http://127.0.0.1:3001/db/users/999/deactivate
+
+
+### 1. Gábor törlése
+DELETE http://127.0.0.1:3001/db/users/5
+
+### 2. Ellenőrzés: Gábor már nem létezik
+GET http://127.0.0.1:3001/db/users/5
+
+### 3. Ismételt törlés
+DELETE http://127.0.0.1:3001/db/users/5
+
+### 4. Megmaradt felhasználók
 GET http://127.0.0.1:3001/db/users

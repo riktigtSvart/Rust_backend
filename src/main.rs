@@ -172,7 +172,7 @@ async fn create_user(
 async fn create_db_user(
     State(state): State<AppState>,
     Json(payload): Json<NewUser>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<(StatusCode, Json<DbUser>), StatusCode> {
     let name = payload.name.trim();
     if name.is_empty() {
         return Err(StatusCode::BAD_REQUEST);
@@ -189,10 +189,15 @@ async fn create_db_user(
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
 
-    println!("Érintett sorok: {}", result.rows_affected());
-    println!("Új felhasználó ID: {}", result.last_insert_rowid());
+    let id = result.last_insert_rowid();
 
-    Ok(StatusCode::CREATED)
+    let user = DbUser {
+        id,
+        name: name.to_string(),
+        active : true,
+    };
+
+    Ok((StatusCode::CREATED, Json(user)))
 }
 
 async fn deactivate_user(
@@ -209,6 +214,26 @@ async fn deactivate_user(
     Err(StatusCode::NOT_FOUND)
 }
 
+async fn deactivate_db_user(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<DbUser>, StatusCode> {
+    let result = sqlx::query_as::<_, DbUser>(
+        "UPDATE users SET active = 0 WHERE id = ? RETURNING id, name, active;"
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|error| {
+        eprintln!("Database Error: {:?}", error);
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    result
+        .map(Json)
+        .ok_or(StatusCode::NOT_FOUND)
+}
+
 async fn delete_user(
     State(state): State<AppState>,
     Path(id): Path<u64>,
@@ -221,6 +246,29 @@ async fn delete_user(
         Some(_) => Ok(StatusCode::NO_CONTENT),
         None => Err(StatusCode::NOT_FOUND),
     }
+}
+
+async fn delete_db_user(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, StatusCode> {
+    let result = sqlx::query(
+        "DELETE FROM users WHERE id = ?"
+    )
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .map_err(|error| {
+            eprintln!("Database Error: {:?}", error);
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+
+    if result.rows_affected() == 0 {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    Ok(StatusCode::NO_CONTENT)
+
 }
 
 #[tokio::main]
@@ -286,9 +334,10 @@ async fn main() {
         .route("/health", get(health))
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", get(get_user).delete(delete_user))
-        .route("/db/users/{id}", get(get_db_user))
+        .route("/db/users/{id}", get(get_db_user).delete(delete_db_user))
         .route("/users/{id}/deactivate", patch(deactivate_user))
         .route("/db/users", get(list_db_users).post(create_db_user))
+        .route("/db/users/{id}/deactivate", patch(deactivate_db_user))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(
