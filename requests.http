@@ -124,3 +124,17 @@ DELETE http://127.0.0.1:3001/db/users/5
 
 ### 4. Megmaradt felhasználók
 GET http://127.0.0.1:3001/db/users
+
+### A régi URL már SQLite-ból olvas
+GET http://127.0.0.1:3001/users
+
+### Új felhasználó létrehozása a végleges útvonalon
+POST http://127.0.0.1:3001/users
+Content-Type: application/json
+
+{
+  "name": "Júlia"
+}
+
+### A létrehozott felhasználók listája
+GET http://127.0.0.1:3001/users

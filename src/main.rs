@@ -332,10 +332,10 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(health))
-        .route("/users", get(list_users).post(create_user))
-        .route("/users/{id}", get(get_user).delete(delete_user))
+        .route("/users", get(list_db_users).post(create_db_user))
+        .route("/users/{id}", get(get_db_user).delete(delete_db_user))
         .route("/db/users/{id}", get(get_db_user).delete(delete_db_user))
-        .route("/users/{id}/deactivate", patch(deactivate_user))
+        .route("/users/{id}/deactivate", patch(deactivate_db_user))
         .route("/db/users", get(list_db_users).post(create_db_user))
         .route("/db/users/{id}/deactivate", patch(deactivate_db_user))
         .with_state(state);
