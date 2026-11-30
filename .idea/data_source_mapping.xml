@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourcePerFileMappings">
+    <file url="mock:///main.rs" value="61773822-27e5-4a0a-952a-3200752f07d6" />
+    <file url="file://$PROJECT_DIR$/migrations/20261128000100_create_users.sql" value="61773822-27e5-4a0a-952a-3200752f07d6" />
+    <file url="file://$PROJECT_DIR$/src/main.rs" value="3e5cc983-6a95-45fc-ae19-5ff6ca8a81b1" />
+  </component>
+</project>

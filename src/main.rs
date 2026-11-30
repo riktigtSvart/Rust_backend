@@ -6,6 +6,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
+use sqlx::migrate::Migrator;
 
 #[derive(Deserialize)]
 struct NewUser {
@@ -17,6 +18,7 @@ struct DbUser {
     id: i64,
     name: String,
     active: bool,
+    email: Option<String>,
 }
 
 #[derive(Clone)]
@@ -29,7 +31,9 @@ async fn health() -> &'static str {
 }
 
 async fn list_db_users(State(state): State<AppState>) -> Result<Json<Vec<DbUser>>, StatusCode> {
-    let result = sqlx::query_as::<_, DbUser>("SELECT id, name, active FROM users ORDER BY id")
+    let result = sqlx::query_as::<_, DbUser>(
+        "SELECT id, name, active, email FROM users ORDER BY id"
+    )
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -41,7 +45,27 @@ async fn get_db_user(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<DbUser>, StatusCode> {
-    let result = sqlx::query_as::<_, DbUser>("SELECT id, name, active FROM users WHERE id = ?")
+    let result = sqlx::query_as::<_, DbUser>(
+        "SELECT id, name, active, email FROM users WHERE id = ?"
+    )
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|error| {
+            eprintln!("Database Error: {:?}", error);
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+
+    result.map(Json).ok_or(StatusCode::NOT_FOUND)
+}
+
+async fn deactivate_db_user(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<DbUser>, StatusCode> {
+    let result = sqlx::query_as::<_, DbUser>(
+        "UPDATE users SET active = 0 WHERE id = ? RETURNING id, name, active, email;",
+    )
         .bind(id)
         .fetch_optional(&state.db)
         .await
@@ -77,27 +101,10 @@ async fn create_db_user(
         id,
         name: name.to_string(),
         active: true,
+        email: None,
     };
 
     Ok((StatusCode::CREATED, Json(user)))
-}
-
-async fn deactivate_db_user(
-    State(state): State<AppState>,
-    Path(id): Path<i64>,
-) -> Result<Json<DbUser>, StatusCode> {
-    let result = sqlx::query_as::<_, DbUser>(
-        "UPDATE users SET active = 0 WHERE id = ? RETURNING id, name, active;",
-    )
-    .bind(id)
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|error| {
-        eprintln!("Database Error: {:?}", error);
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
-
-    result.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 
 async fn delete_db_user(
@@ -130,22 +137,20 @@ async fn main() {
         .await
         .expect("Failed to connect to the database");
 
-    sqlx::query(
-        r#"
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            active INTEGER NOT NULL DEFAULT 1
-        );
-        "#,
+    let migrator = Migrator::new(
+        std::path::Path::new("./migrations")
     )
-    .execute(&pool)
-    .await
-    .expect("Failed to create users table");
+        .await
+        .expect("Failed to create a Migrator");
 
-    println!("SQLite users table ready!");
+    migrator
+        .run(&pool)
+        .await
+        .expect("Failed to run the database migrations");
 
-    let state = AppState { db: pool.clone() };
+    println!("SQLite migrations completed");
+
+     let state = AppState { db: pool.clone() };
 
     let app = Router::new()
         .route("/health", get(health))

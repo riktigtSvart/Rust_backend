@@ -138,3 +138,10 @@ Content-Type: application/json
 
 ### A létrehozott felhasználók listája
 GET http://127.0.0.1:3001/users
+
+
+### Dóra már rendelkezik e-mail-címmel
+GET http://127.0.0.1:3001/users/1
+
+### Másik Dóra még nem rendelkezik e-mail-címmel
+GET http://127.0.0.1:3001/users/2
